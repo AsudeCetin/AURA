@@ -87,14 +87,21 @@ namespace AURA
             Loaded += MainWindow_Loaded;
         }
 
-        private void SwitchLanguage(string targetLang)
+        private async void SwitchLanguage(string targetLang)
         {
             Orchestrator.CurrentLanguage = targetLang;
             bool isEn = targetLang == "en";
 
             if (_whisperFactory != null)
             {
-                _processor?.Dispose();
+                var oldProcessor = _processor;
+                _processor = null;
+
+                if (oldProcessor != null)
+                {
+                    try { await oldProcessor.DisposeAsync(); } catch { }
+                }
+
                 _processor = _whisperFactory.CreateBuilder().WithLanguage(isEn ? "en" : "tr").Build();
             }
 
@@ -698,7 +705,8 @@ namespace AURA
 
             while (_handsFreeMode)
             {
-                if (_isListening || _processor == null)
+                var currentProcessor = _processor;
+                if (_isListening || currentProcessor == null)
                 {
                     await Task.Delay(200);
                     continue;
@@ -749,12 +757,12 @@ namespace AURA
                         waveIn.StopRecording();
                     });
 
-                    if (!_handsFreeMode || !hasVoice) continue;
+                    if (!_handsFreeMode || !hasVoice || _processor == null) continue;
 
                     string heard = "";
                     using (var fileStream = File.OpenRead(tempWav))
                     {
-                        await foreach (var result in _processor.ProcessAsync(fileStream))
+                        await foreach (var result in currentProcessor.ProcessAsync(fileStream))
                         {
                             heard += result.Text + " ";
                         }
@@ -868,7 +876,8 @@ namespace AURA
 
         private async void BtnListen_Click(object sender, RoutedEventArgs e)
         {
-            if (_isListening || _processor == null) return;
+            var currentProcessor = _processor;
+            if (_isListening || currentProcessor == null) return;
             _isListening = true;
             bool isEn = Orchestrator.CurrentLanguage == "en";
 
@@ -914,7 +923,7 @@ namespace AURA
                 string recognizedText = "";
                 using (var fileStream = File.OpenRead(tempWav))
                 {
-                    await foreach (var result in _processor.ProcessAsync(fileStream))
+                    await foreach (var result in currentProcessor.ProcessAsync(fileStream))
                     {
                         recognizedText += result.Text + " ";
                     }
